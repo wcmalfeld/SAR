@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SAR Debrief — Missions</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1><a href="/">SAR Debrief</a></h1>
+  </header>
+  <main>
+    <div id="error" class="error-banner" style="display:none"></div>
+
+    <div class="card">
+      <h2>Start a new mission</h2>
+      <form id="create-mission-form">
+        <label for="name">Mission name <span class="required">*</span></label>
+        <input type="text" id="name" name="name" required placeholder="e.g. Ridge Trail Overdue Hiker" />
+
+        <label for="date">Date <span class="required">*</span></label>
+        <input type="date" id="date" name="date" required />
+
+        <label for="location">Location</label>
+        <input type="text" id="location" name="location" placeholder="e.g. Blue Ridge trailhead" />
+
+        <label for="subject_description">Subject description</label>
+        <textarea id="subject_description" name="subject_description" placeholder="Who/what is being searched for"></textarea>
+
+        <label for="expected_volunteer_count">Expected number of volunteers <span class="required">*</span></label>
+        <input type="number" id="expected_volunteer_count" name="expected_volunteer_count" min="1" required />
+
+        <button type="submit">Create mission</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Missions</h2>
+      <div id="mission-list">Loading…</div>
+    </div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    const errorEl = document.getElementById("error");
+    const listEl = document.getElementById("mission-list");
+
+    function showError(message) {
+      errorEl.textContent = message;
+      errorEl.style.display = "block";
+    }
+
+    function statusLabel(status) {
+      return status.replace(/_/g, " ");
+    }
+
+    async function loadMissions() {
+      try {
+        const missions = await api.listMissions();
+        if (missions.length === 0) {
+          listEl.innerHTML = "<p>No missions yet. Create one above.</p>";
+          return;
+        }
+        listEl.innerHTML = missions
+          .map(
+            (m) => `
+            <a class="mission-list-item" href="/mission.html?code=${m.mission_code}">
+              <span>
+                <strong>${m.name}</strong><br />
+                <small>${m.date}${m.location ? " · " + m.location : ""} · code ${m.mission_code} · ${m.submitted_count}/${m.expected_volunteer_count} submitted</small>
+              </span>
+              <span class="status-pill status-${m.status}">${statusLabel(m.status)}</span>
+            </a>`
+          )
+          .join("");
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    document.getElementById("create-mission-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errorEl.style.display = "none";
+      const form = e.target;
+      const payload = {
+        name: form.name.value.trim(),
+        date: form.date.value,
+        location: form.location.value.trim(),
+        subject_description: form.subject_description.value.trim(),
+        expected_volunteer_count: Number(form.expected_volunteer_count.value),
+      };
+      try {
+        const mission = await api.createMission(payload);
+        window.location.href = `/mission.html?code=${mission.mission_code}`;
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+
+    loadMissions();
+  </script>
+</body>
+</html>

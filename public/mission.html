@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SAR Debrief — Mission Status</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1><a href="/">SAR Debrief</a></h1>
+  </header>
+  <main>
+    <div id="error" class="error-banner" style="display:none"></div>
+    <div id="content">Loading…</div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    const errorEl = document.getElementById("error");
+    const contentEl = document.getElementById("content");
+    const code = new URLSearchParams(window.location.search).get("code");
+
+    function showError(message) {
+      errorEl.textContent = message;
+      errorEl.style.display = "block";
+    }
+
+    function statusLabel(status) {
+      return status.replace(/_/g, " ");
+    }
+
+    async function load() {
+      if (!code) {
+        showError("No mission code provided.");
+        return;
+      }
+      try {
+        const [mission, submissions] = await Promise.all([
+          api.getMission(code),
+          api.listSubmissions(code),
+        ]);
+
+        const submittedNames = submissions
+          .map((s) => `<li>${s.volunteer_name} — ${new Date(s.submitted_at + "Z").toLocaleString()}</li>`)
+          .join("");
+
+        contentEl.innerHTML = `
+          <div class="card">
+            <h2>${mission.name}</h2>
+            <p><span class="status-pill status-${mission.status}">${statusLabel(mission.status)}</span></p>
+            <p>${mission.date}${mission.location ? " · " + mission.location : ""}</p>
+            ${mission.subject_description ? `<p>${mission.subject_description}</p>` : ""}
+            <p>Mission code:<br /><span class="mission-code">${mission.mission_code}</span></p>
+            <p>${mission.submitted_count} of ${mission.expected_volunteer_count} volunteers have submitted.</p>
+            ${
+              mission.status === "collecting"
+                ? `<a class="button" href="/submit.html?code=${mission.mission_code}">Submit your debrief</a>
+                   <button class="secondary" id="close-btn">Close submissions now</button>`
+                : ""
+            }
+          </div>
+          <div class="card">
+            <h3>Submitted so far</h3>
+            ${submissions.length ? `<ul>${submittedNames}</ul>` : "<p>No submissions yet.</p>"}
+          </div>
+        `;
+
+        const closeBtn = document.getElementById("close-btn");
+        if (closeBtn) {
+          closeBtn.addEventListener("click", async () => {
+            if (!confirm("Close submissions for this mission even though not everyone has submitted?")) return;
+            try {
+              await api.closeMission(code);
+              load();
+            } catch (err) {
+              showError(err.message);
+            }
+          });
+        }
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    load();
+  </script>
+</body>
+</html>

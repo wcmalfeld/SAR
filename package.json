@@ -1,0 +1,20 @@
+{
+  "name": "sar-debrief",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Search & Rescue debrief consensus app",
+  "main": "server/index.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.3.0",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0"
+  }
+}

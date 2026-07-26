@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SAR Debrief — Submit</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1><a href="/">SAR Debrief</a></h1>
+  </header>
+  <main>
+    <div id="error" class="error-banner" style="display:none"></div>
+    <div id="content">Loading…</div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    const errorEl = document.getElementById("error");
+    const contentEl = document.getElementById("content");
+    const code = new URLSearchParams(window.location.search).get("code");
+
+    function showError(message) {
+      errorEl.textContent = message;
+      errorEl.style.display = "block";
+      window.scrollTo(0, 0);
+    }
+
+    function renderField(field) {
+      const req = field.required ? '<span class="required">*</span>' : "";
+      const id = `field-${field.key}`;
+
+      if (field.type === "textarea") {
+        return `
+          <label for="${id}">${field.label} ${req}</label>
+          <textarea id="${id}" name="${field.key}" ${field.required ? "required" : ""}></textarea>`;
+      }
+      if (field.type === "time") {
+        return `
+          <label for="${id}">${field.label} ${req}</label>
+          <input type="time" id="${id}" name="${field.key}" ${field.required ? "required" : ""} />`;
+      }
+      if (field.type === "select") {
+        const options = field.options
+          .map((opt) => `<option value="${opt}">${opt}</option>`)
+          .join("");
+        return `
+          <label for="${id}">${field.label} ${req}</label>
+          <select id="${id}" name="${field.key}" ${field.required ? "required" : ""}>
+            <option value="" disabled selected>Select…</option>
+            ${options}
+          </select>`;
+      }
+      if (field.type === "radio") {
+        const options = field.options
+          .map(
+            (opt, i) => `
+            <label>
+              <input type="radio" name="${field.key}" value="${opt}" ${field.required && i === 0 ? "required" : ""} />
+              ${opt}
+            </label>`
+          )
+          .join("");
+        return `
+          <label>${field.label} ${req}</label>
+          <div class="radio-group">${options}</div>`;
+      }
+      // default: text
+      return `
+        <label for="${id}">${field.label} ${req}</label>
+        <input type="text" id="${id}" name="${field.key}" ${field.required ? "required" : ""} />`;
+    }
+
+    async function load() {
+      if (!code) {
+        showError("No mission code provided.");
+        return;
+      }
+      try {
+        const [mission, questionnaire] = await Promise.all([
+          api.getMission(code),
+          api.getQuestionnaire(),
+        ]);
+
+        if (mission.status !== "collecting") {
+          contentEl.innerHTML = `<div class="card"><p>This mission is no longer accepting submissions (status: ${mission.status.replace(/_/g, " ")}).</p></div>`;
+          return;
+        }
+
+        const sections = questionnaire
+          .map(
+            (section) => `
+            <section class="form-section">
+              <h3>${section.section}</h3>
+              ${section.fields.map(renderField).join("")}
+            </section>`
+          )
+          .join("");
+
+        contentEl.innerHTML = `
+          <div class="card">
+            <h2>${mission.name} — Debrief</h2>
+            <p>Fill this out from your own perspective on what happened during the mission.</p>
+            <form id="debrief-form">
+              <label for="volunteer_name">Your name <span class="required">*</span></label>
+              <input type="text" id="volunteer_name" name="volunteer_name" required />
+              ${sections}
+              <button type="submit">Submit debrief</button>
+            </form>
+          </div>
+        `;
+
+        document.getElementById("debrief-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          errorEl.style.display = "none";
+          const form = e.target;
+          const formData = new FormData(form);
+          const volunteer_name = formData.get("volunteer_name");
+          const answers = {};
+          questionnaire.forEach((section) => {
+            section.fields.forEach((field) => {
+              const value = formData.get(field.key);
+              if (value !== null && value !== "") answers[field.key] = value;
+            });
+          });
+
+          try {
+            await api.submitDebrief(code, { volunteer_name, answers });
+            window.location.href = `/mission.html?code=${code}`;
+          } catch (err) {
+            showError(err.message);
+          }
+        });
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    load();
+  </script>
+</body>
+</html>
